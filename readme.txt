@@ -2,9 +2,9 @@
 Contributors: bitrequest
 Tags: cryptocurrency, bitcoin, lightning, monero, payment gateway
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.1
+Stable tag: 0.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,7 +27,6 @@ Bitcoin, Lightning Network, Litecoin, Dogecoin, Dash, Bitcoin Cash, Kaspa, Moner
 * No account, no sign-up, no KYC.
 * HD wallet (xpub) support — a fresh receiving address for every order.
 * Per-order payment verification with block-explorer links and confirmation guidance.
-* Optional webhook (JSON POST, HMAC-signed) when a payment is reported.
 * Compatible with WooCommerce HPOS and the Block Checkout, as well as classic checkout.
 
 Source code: https://github.com/bitrequest/bitrequest-woocommerce
@@ -48,11 +47,15 @@ Self-hosting: the "Bitrequest URL" setting accepts any host serving an unmodifie
 
 Provider: Bitrequest. Terms and conditions: https://github.com/bitrequest/bitrequest.github.io/wiki/Terms-and-conditions - Privacy / disclaimer: https://www.bitrequest.io/privacy/
 
+**Token list (app.bitrequest.io)**
+
+On the gateway settings screen, the administrator's browser requests the ERC-20 token list from the Bitrequest proxy, at most once a week. This exposes the administrator's IP address and user agent to the host. No order, store or customer data is sent. Terms: https://github.com/bitrequest/bitrequest.github.io/wiki/Terms-and-conditions - Privacy: https://www.bitrequest.io/privacy/
+
 **2. CoinMarketCap image CDN (s2.coinmarketcap.com)**
 
 What it is: a public CDN serving cryptocurrency logo images.
 
-What is sent and when: coin and token icons are loaded in the WordPress admin only - on the gateway settings screen, the orders list, the order edit screen and the payments overview. Loading an image exposes the logged-in administrator's IP address and user agent to CoinMarketCap. No order, store or customer data is sent, and no request is made from any customer-facing page.
+What is sent and when: coin and token icons are loaded in the WordPress admin only - on the gateway settings screen, the orders list, the order edit screen and the payments overview. Loading an image exposes the logged-in administrator's IP address and user agent to CoinMarketCap. No order, store or customer data is sent, and no request is made from any customer-facing page. Your server also downloads the icon of each ERC-20 token you add, once, and serves it to customers from your uploads folder.
 
 Why it is required: the ERC-20 token picker covers roughly a thousand tokens, so their icons cannot practically be bundled with the plugin. Customer-facing pages use only icons bundled inside the plugin, so a shopper's browser never contacts this service.
 
@@ -61,10 +64,6 @@ Provider: CoinMarketCap Mgmt Limited. Terms of use: https://coinmarketcap.com/te
 **3. Lightning proxy (optional, merchant-configured)**
 
 Only used if you enable Lightning. The plugin sends invoice status lookups to the proxy URL you enter in the settings - a host you choose and control, such as your own node or a service you have an account with. Requests contain the Lightning payment identifier for the order and nothing else. No proxy is contacted if Lightning is left disabled, and the plugin has no default proxy.
-
-**4. Webhook URL (optional, merchant-configured)**
-
-If you set a Webhook URL, the plugin POSTs order and transaction data to that address when the customer's browser reports a payment (once per order). This is your own endpoint; leave the field empty and no request is made. With a Webhook secret set, each request carries an X-Bitrequest-Signature header your endpoint can verify. The data is not verified on-chain; the order stays on hold until you check it.
 
 **Note on block explorers**
 
@@ -106,6 +105,10 @@ It needs your secret *view* key, which can only read incoming transactions — i
 
 Customer-facing pages contact only the Bitrequest payment app, which is required to display the checkout and detect payment; it can be self-hosted to remove even that. Coin icons in the WordPress admin are loaded from CoinMarketCap. See the "External services" section for full details.
 
+= Can customers see my xpub? =
+
+Yes. It is included in the payment page so the address can be derived in the browser. It can't spend funds, but it reveals the receiving history of that account, so use a dedicated account for your shop.
+
 = How are refunds handled? =
 
 Manually, from your wallet to an address the customer provides. Because funds are non-custodial, only you can move them.
@@ -115,6 +118,14 @@ Manually, from your wallet to an address the customer provides. Because funds ar
 The plugin shows a recommended confirmation count per coin on each order and links you to a block explorer to verify before you fulfill.
 
 == Changelog ==
+
+= 0.1.2 =
+* Removed: the plugin's webhook option. WooCommerce's own webhooks can be used instead.
+* New: token icons at checkout, served from your own site.
+* Security: a Lightning payment can't be reused for a second order. Thanks to Ifan Setiawan for reporting it.
+* Security: the Lightning status check no longer marks orders as paid; verify the amount first.
+* Fix: stock is restored when an unpaid order is cancelled.
+* New: the ERC-20 token picker loads an up-to-date token list.
 
 = 0.1.1 =
 * Fix: checkout no longer fails for store names with characters outside Latin-1 (e.g. €, emoji, non-Latin scripts).
@@ -129,6 +140,10 @@ The plugin shows a recommended confirmation count per coin on each order and lin
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 0.1.2 =
+The plugin's webhook option has been removed.
+Security fixes for Lightning payments and a stock restore fix. Update recommended.
 
 = 0.1.1 =
 Fixes checkout for store names with non-Latin characters and adds optional webhook signing.

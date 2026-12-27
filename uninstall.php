@@ -79,6 +79,9 @@ $wpdb->query(
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 }
 
+$bitrequest_icons = wp_upload_dir()['basedir'] . '/bitrequest-icons';
+array_map( 'wp_delete_file', glob( $bitrequest_icons . '/*.png' ) ?: [] );
+
 // ── 3. Scheduled events ──────────────────────────────────────────────────────
 // Defensive: the cron was removed when we deleted on-chain auto-verify, but
 // installs that ran an older version of the plugin may still have the hook

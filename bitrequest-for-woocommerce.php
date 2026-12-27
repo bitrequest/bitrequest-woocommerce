@@ -3,7 +3,7 @@
  * Plugin Name: Bitrequest for WooCommerce
  * Plugin URI:  https://github.com/bitrequest/bitrequest-woocommerce
  * Description: Accept cryptocurrency payments via Bitrequest. Non-custodial, multi-coin, HD wallet (xpub) support with frontend derivation.
- * Version:     0.1.1
+ * Version:     0.1.2
  * Author:      Bitrequest
  * Author URI:  https://bitrequest.io
  * License:     GPLv2 or later
@@ -13,11 +13,11 @@
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  * WC requires at least: 5.0
- * WC tested up to: 10.7.0
+ * WC tested up to: 11.4
  */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BITREQUEST_WC_VERSION', '0.1.1' );
+define( 'BITREQUEST_WC_VERSION', '0.1.2' );
 define( 'BITREQUEST_WC_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BITREQUEST_WC_URL', plugin_dir_url( __FILE__ ) );
 
@@ -143,8 +143,8 @@ function bitrequest_handle_verify_tx() {
 
     // ── One recorded transaction per order ──────────────────────────────────
     // Once a transaction is recorded the order is on-hold. A retry with the
-    // same txhash succeeds without side effects (no second webhook, note or
-    // status change); a different txhash is refused. If the merchant puts the
+    // same txhash succeeds without side effects (no second note or status
+    // change); a different txhash is refused. If the merchant puts the
     // order back to pending/failed so the customer can pay again, it needs
     // payment again and a new transaction is accepted.
     $recorded_txhash = (string) $order->get_meta( '_bitrequest_txhash' );
@@ -203,6 +203,24 @@ function bitrequest_handle_verify_tx() {
             $other_id = (int) $existing[0];
             $order->add_order_note( "Bitrequest: rejected verify_tx — txhash {$txhash} already used by order #{$other_id}." );
             wp_send_json_error( [ 'message' => 'This transaction has already been used for another order.' ] );
+        }
+    }
+
+    // One Lightning payment_id per order.
+    $payment_id = sanitize_text_field( wp_unslash( $_POST['payment_id'] ?? '' ) );
+    if ( $coin === 'lightning' && $payment_id !== '' ) {
+        // phpcs:disable WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+        $pid_owner = wc_get_orders( [
+            'meta_key'   => '_bitrequest_payment_id',
+            'meta_value' => $payment_id,
+            'limit'      => 1,
+            'exclude'    => [ $order_id ],
+            'return'     => 'ids',
+        ] );
+        // phpcs:enable WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+        if ( ! empty( $pid_owner ) ) {
+            $order->add_order_note( "Bitrequest: rejected verify_tx — Lightning payment_id already used by order #" . (int) $pid_owner[0] . "." );
+            wp_send_json_error( [ 'message' => 'This payment has already been used for another order.' ] );
         }
     }
 
@@ -339,7 +357,6 @@ function bitrequest_handle_verify_tx() {
     // merchant marks it complete after eyeballing the chain. Lightning has
     // its own check-status button in the order meta box that hits the proxy.
     $order->update_status( 'on-hold', "Bitrequest: TX {$txhash} recorded — verify manually via the explorer link in the order panel." );
-    bitrequest_send_webhook( $order, $fields );
     wp_send_json_success( [ 'status' => 'manual_review' ] );
 }
 
@@ -611,11 +628,13 @@ function bitrequest_handle_check_ln_status() {
                 $order->update_meta_data( '_bitrequest_status', 'paid' );
                 $order->save();
             }
-            // Promote the order itself if it's still in a pre-paid state.
-            if ( $order->has_status( [ 'pending', 'on-hold', 'failed' ] ) ) {
-                $order->add_order_note( 'Bitrequest: Lightning invoice confirmed paid via proxy status check (ln-invoice-status). Order marked as paid.' );
-                $order->payment_complete( $order->get_meta( '_bitrequest_txhash' ) ?: '' );
-                $order_updated = true;
+            // The invoice amount is chosen client-side, so "paid" does not mean
+            // the order total was paid. The merchant completes the order.
+            if ( ! $order->get_meta( '_bitrequest_ln_confirmed' ) ) {
+                $sats = (int) floor( (int) ( $is_data['amount_paid'] ?? 0 ) / 1000 );
+                $order->add_order_note( "Bitrequest: Lightning invoice paid ({$sats} sats). Check this against the order total ({$order->get_total()} {$order->get_currency()}) before marking the order paid." );
+                $order->update_meta_data( '_bitrequest_ln_confirmed', '1' );
+                $order->save();
             }
         }
     }
@@ -628,47 +647,6 @@ function bitrequest_handle_check_ln_status() {
         'source'         => $is_data ? 'ln-invoice-status' : 'ln-request-status',
         'request_status' => $rs_json,
         'order_updated'  => $order_updated,
-    ] );
-}
-
-// ─── Webhook ─────────────────────────────────────────────────────────────────
-function bitrequest_send_webhook( WC_Order $order, array $txdata ) {
-    $gw = WC()->payment_gateways()->payment_gateways()['bitrequest'] ?? null;
-    if ( ! $gw ) return;
-    $url = trim( $gw->get_option( 'webhook_url', '' ) );
-    if ( ! $url || ! filter_var( $url, FILTER_VALIDATE_URL ) ) return;
-
-    $payload = [
-        'event'        => 'bitrequest_payment',
-        // Reported by the customer's browser: the order is on-hold until the
-        // merchant verifies the transaction on-chain. Never fulfil from this.
-        'verified'     => false,
-        'sent_at'      => time(),
-        'order_id'     => $order->get_id(),
-        'order_number' => $order->get_order_number(),
-        'order_status' => $order->get_status(),
-        'order_total'  => $order->get_total(),
-        'currency'     => $order->get_currency(),
-        'txdata'       => array_combine(
-            array_map( fn($k) => str_replace( '_bitrequest_', '', $k ), array_keys( $txdata ) ),
-            array_values( $txdata )
-        ),
-    ];
-
-    $body    = wp_json_encode( $payload );
-    $headers = [ 'Content-Type' => 'application/json' ];
-    // HMAC-SHA256 of the raw body, so the receiver can tell this request
-    // came from the shop (same idea as the proxy callback token).
-    $secret = (string) $gw->get_option( 'webhook_secret', '' );
-    if ( $secret !== '' ) {
-        $headers['X-Bitrequest-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
-    }
-
-    wp_remote_post( $url, [
-        'body'        => $body,
-        'headers'     => $headers,
-        'timeout'     => 10,
-        'blocking'    => false, // fire and forget
     ] );
 }
 
@@ -1208,7 +1186,7 @@ function bitrequest_order_details_coin_badge( WC_Order $order ): void {
     $symbol     = $meta_sym  ? strtoupper( $meta_sym ) : $cfg_symbol;
     // Locally bundled icon only — the order-received page must not pull images
     // from a third-party CDN, which would expose the customer's IP to it.
-    $icon_url   = WC_Gateway_Bitrequest::local_icon_url( $coin );
+    $icon_url   = WC_Gateway_Bitrequest::local_icon_url( $coin, (int) ( $cfg['token_cmcid'] ?? 0 ) );
     echo '<p style="margin:8px 0;font-size:14px"><strong>Paid with:</strong> ';
     if ( $icon_url ) {
         echo '<img src="' . esc_url( $icon_url ) . '" alt=""'

@@ -457,11 +457,31 @@ class WC_Gateway_Bitrequest extends WC_Payment_Gateway {
      * (bitcoin.png, lightning.png, monero.png, ...). Missing files degrade to a
      * text-only label, so the plugin works with the directory empty.
      */
-    public static function local_icon_url( string $coin ): string {
+    public static function local_icon_url( string $coin, int $cmc_id = 0 ): string {
+        if ( $cmc_id > 0 && self::is_erc20_token( $coin ) ) {
+            $upload = wp_upload_dir();
+            $file   = "/bitrequest-icons/{$cmc_id}.png";
+            if ( file_exists( $upload['basedir'] . $file ) ) return set_url_scheme( $upload['baseurl'] . $file );
+        }
         $slug = self::is_erc20_token( $coin ) ? 'erc20-token' : $coin;
         if ( ! preg_match( '/^[a-z0-9-]+$/', $slug ) ) return '';
         $rel = 'assets/img/coins/' . $slug . '.png';
         return file_exists( BITREQUEST_WC_PATH . $rel ) ? BITREQUEST_WC_URL . $rel : '';
+    }
+
+    private function cache_token_icons( array $configs ): void {
+        $upload = wp_upload_dir();
+        $dir    = $upload['basedir'] . '/bitrequest-icons';
+        foreach ( $configs as $coin => $cfg ) {
+            $cmc_id = (int) ( $cfg['token_cmcid'] ?? 0 );
+            $file   = "{$dir}/{$cmc_id}.png";
+            if ( ! self::is_erc20_token( $coin ) || $cmc_id <= 0 || file_exists( $file ) ) continue;
+            $response = wp_remote_get( "https://s2.coinmarketcap.com/static/img/coins/64x64/{$cmc_id}.png", [ 'timeout' => 5 ] );
+            if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) !== 200 ) continue;
+            $png = wp_remote_retrieve_body( $response );
+            if ( strncmp( $png, "\x89PNG", 4 ) !== 0 || ! wp_mkdir_p( $dir ) ) continue;
+            file_put_contents( $file, $png ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+        }
     }
 
     public static function method_icons_html(): string {
@@ -553,20 +573,6 @@ class WC_Gateway_Bitrequest extends WC_Payment_Gateway {
                 'default'     => 'https://bitrequest.github.io',
                 'desc_tip'    => true,
                 'description' => 'Leave default unless self-hosted.',
-            ],
-            'webhook_url' => [
-                'title'       => 'Webhook URL',
-                'type'        => 'text',
-                'default'     => '',
-                'desc_tip'    => true,
-                'description' => 'Optional. URL to receive a JSON POST with order and transaction data when the customer\'s browser reports a payment. The data is unverified ("verified": false): the order stays on hold until you check the transaction on-chain.',
-            ],
-            'webhook_secret' => [
-                'title'       => 'Webhook secret',
-                'type'        => 'password',
-                'default'     => '',
-                'desc_tip'    => true,
-                'description' => 'Optional, 32+ random characters. Each webhook then carries an X-Bitrequest-Signature header (sha256=HMAC-SHA256 of the raw body) so your endpoint can reject requests that did not come from this shop.',
             ],
             'show_qr' => [
                 'title'       => 'Show QR',
@@ -819,6 +825,7 @@ public function process_admin_options() {
                 'l2_chain'     => isset( $raw[ $coin ]['l2_chain'] ) ? (int) $raw[ $coin ]['l2_chain'] : -1,
             ];
         }
+        $this->cache_token_icons( $saved );
         return $saved;
     }
 
@@ -958,7 +965,7 @@ public function process_admin_options() {
 
         $order->update_status( 'pending', 'Awaiting Bitrequest crypto payment.' );
         $order->save();
-        wc_reduce_stock_levels( $order_id );
+        wc_maybe_reduce_stock_levels( $order_id );
         WC()->cart->empty_cart();
         return [ 'result' => 'success', 'redirect' => $order->get_checkout_payment_url( true ) ];
     }
@@ -1007,7 +1014,7 @@ public function process_admin_options() {
                     <?php foreach ( $enabled as $coin => $cfg ) :
                         [ $label, $symbol, ] = self::coin_display_info( $coin, $cfg );
                         // Locally bundled only — no third-party request from the shopper's browser.
-                        $icon = self::local_icon_url( $coin );
+                        $icon = self::local_icon_url( $coin, (int) ( $cfg['token_cmcid'] ?? 0 ) );
                     ?>
                     <li class="br-dropdown-item" data-coin="<?php echo esc_attr( $coin ); ?>"
                         data-icon="<?php echo esc_url( $icon ); ?>"
@@ -1174,6 +1181,8 @@ public function process_admin_options() {
 
     public function enqueue_admin_assets( $hook ) {
         if ( strpos( $hook, 'wc-settings' ) === false && strpos( $hook, 'woocommerce_page' ) === false ) return;
+
+        $this->cache_token_icons( $this->get_coin_configs() );
 
         $br_base = $this->get_br_base();
         wp_enqueue_script( 'br-sjcl',        $br_base . 'assets/js/lib/sjcl.js',       [], BITREQUEST_WC_VERSION, true );

@@ -382,6 +382,53 @@
     let brSelectedToken   = null;  // { slug, symbol, cmcid } — picked inside the modal
     let brOptionsFiltered = [];    // currently rendered option list (post-filter)
 
+    // The CoinMarketCap key stays on the Bitrequest proxy
+    const TOKEN_PROXY     = "https://app.bitrequest.io/proxy/v1/",
+          TOKEN_CACHE_KEY = "br_wc_erc20tokens",
+          TOKEN_CACHE_MS  = 604800000;
+
+    function mergeTokens(list) {
+        const reg = loadTokenRegistry();
+        if (!reg) return;
+        const slugs = new Set(reg.map(t => t.slug)),
+              ids   = new Set(reg.map(t => t.cmcid));
+        for (const t of list) {
+            if (slugs.has(t.slug) || ids.has(t.cmcid)) continue;
+            slugs.add(t.slug);
+            reg.push(t);
+        }
+        if ($("#br-erc20-ac-options").hasClass("br-show")) renderTokenOptions($("#br-erc20-ac-input").val());
+    }
+
+    function fetchTokenList() {
+        try {
+            const cached = JSON.parse(localStorage.getItem(TOKEN_CACHE_KEY));
+            if (cached && Date.now() - cached.time < TOKEN_CACHE_MS) return mergeTokens(cached.list);
+        } catch (e) {}
+        $.ajax({
+            url:     TOKEN_PROXY,
+            method:  "POST",
+            timeout: 30000,
+            data:    {
+                api:         "coinmarketcap",
+                api_url:     "https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?cryptocurrency_type=tokens&limit=2000&aux=cmc_rank,platform",
+                key_param:   "CMC_PRO_API_KEY=",
+                ampersand:   "&",
+                cachetime:   TOKEN_CACHE_MS / 1000,
+                cachefolder: "1w",
+                params:      { method: "GET" }
+            }
+        }).done(function (r) {
+            const data = r && r.ping && r.ping.br_result && r.ping.br_result.data;
+            if (!Array.isArray(data)) return;
+            const list = data.filter(t => t.platform && t.platform.id === 1027 && /^[a-z0-9-]+$/.test(t.slug) && /^[a-z0-9._-]{1,32}$/i.test(t.symbol))
+                .map(t => ({ slug: t.slug, symbol: t.symbol.toLowerCase(), cmcid: Number(t.id) || 0 }));
+            try { localStorage.setItem(TOKEN_CACHE_KEY, JSON.stringify({ time: Date.now(), list })); } catch (e) {}
+            mergeTokens(list);
+        });
+    }
+    $(fetchTokenList);
+
     // Feature-detect native lazy-loading support (skip icons on Safari <15.4, old browsers)
     const supportsLazyLoad = ("loading" in HTMLImageElement.prototype);
 

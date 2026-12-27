@@ -54,7 +54,7 @@ Out of scope:
 - The Bitrequest payment application loaded at checkout, and its libraries.
   Report those through the main Bitrequest project's security policy.
 - Third-party services the plugin talks to (block explorers, indexers, the
-  CoinMarketCap image CDN used in the admin, and any Lightning proxy or webhook
+  CoinMarketCap image CDN used in the admin, and any Lightning proxy
   URL the merchant configures). Report those to the service concerned.
 - Vulnerabilities that require an already-compromised WordPress site, server, or
   administrator account. See "Threat model" below.
@@ -71,11 +71,10 @@ on the merchant's own environment:
   The worst-case impact of most plugin-side issues is misreporting of a payment's
   status on an order, not loss of funds.
 - **Extended public keys (xpubs).** If a merchant configures an xpub, it is
-  stored in the WordPress database. An xpub cannot spend funds, but anyone who
-  can read it can derive every receiving address the shop will generate and view
-  the associated on-chain history. This is a privacy consideration: the security
-  of a stored xpub is bounded by the security of the WordPress site it lives in.
-  Merchants who prefer not to store an xpub can configure fixed addresses
+  stored in the WordPress database and included in the source of the payment
+  page. An xpub cannot spend funds, but any customer can use it to derive every
+  receiving address on that account and view the associated on-chain history.
+  Use a dedicated wallet account for your shop, or configure fixed addresses
   instead.
 - **Verify on-chain before fulfilling.** The plugin surfaces a recommended
   confirmation count and a block-explorer link for each order. Payment detection
@@ -85,8 +84,8 @@ on the merchant's own environment:
   that is already compromised. Keep WordPress, WooCommerce, other plugins, and
   the server up to date, and restrict administrative access.
 - **Customer privacy.** Customer-facing pages are served without contacting
-  third-party services for tracking. Coin icons shown to customers are bundled
-  with the plugin; the CoinMarketCap image CDN is used only in the WordPress
+  third-party services for tracking. Coin icons shown to customers are served
+  from your own site; the CoinMarketCap image CDN is used only in the WordPress
   admin. External services are documented in the plugin's readme.
 
 ## Supported versions
