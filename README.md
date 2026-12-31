@@ -86,7 +86,7 @@ For this reason, the plugin recommends waiting a small number of confirmations b
 
 | Cryptocurrency | Wait for |
 |---|---|
-| Lightning, Nano, Dash | Instant — safe to ship right away |
+| Lightning, Nano, Dash | No confirmations needed, but check the amount received |
 | Bitcoin, Bitcoin Cash, Ethereum, Monero, ERC-20 tokens | 1 confirmation (~10 minutes for Bitcoin) |
 | Litecoin | 2 confirmations (~5 minutes) |
 | Dogecoin | 6 confirmations (~6 minutes) |
@@ -162,7 +162,7 @@ We support Ethereum because merchants want to accept it, and because cryptocurre
 
 ## For developers
 
-Bitrequest is open-source and built around a payment PWA at [bitrequest.io](https://bitrequest.io). The WooCommerce plugin is one integration shell; there's also a [reference implementation for static sites](https://github.com/bitrequest/webshop-integration) and a documented webhook API for custom integrations.
+Bitrequest is open-source and built around a payment PWA at [bitrequest.io](https://bitrequest.io). The WooCommerce plugin is one integration shell; there's also a [reference implementation for static sites](https://github.com/bitrequest/webshop-integration).
 
 **Repository:** [github.com/bitrequest/bitrequest-woocommerce](https://github.com/bitrequest/bitrequest-woocommerce)
 

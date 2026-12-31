@@ -4,7 +4,7 @@ Tags: cryptocurrency, bitcoin, lightning, monero, payment gateway
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.2
+Stable tag: 0.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -119,6 +119,13 @@ The plugin shows a recommended confirmation count per coin on each order and lin
 
 == Changelog ==
 
+= 0.1.3 =
+* Security: a transaction hash can't be reused for another order by adding a suffix to it. Thanks to quietguardian for reporting it.
+* Security: orders for Lightning, Nano and Dash are no longer labelled "safe to fulfill"; check the payment and amount first.
+* Security: the confirmation dialog now also covers Lightning, Nano and Dash, and asks you to check the amount received.
+* Removed: the spynano.org block explorer, which no longer exists.
+* Docs: corrected the shipping advice for instant coins and removed the reference to the old webhook API.
+
 = 0.1.2 =
 * Removed: the plugin's webhook option. WooCommerce's own webhooks can be used instead.
 * New: token icons at checkout, served from your own site.
@@ -140,6 +147,9 @@ The plugin shows a recommended confirmation count per coin on each order and lin
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 0.1.3 =
+Fixes a transaction reuse bypass and misleading "safe to fulfill" advice. Update recommended.
 
 = 0.1.2 =
 The plugin's webhook option has been removed.

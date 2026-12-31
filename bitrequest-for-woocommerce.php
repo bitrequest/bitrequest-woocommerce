@@ -3,7 +3,7 @@
  * Plugin Name: Bitrequest for WooCommerce
  * Plugin URI:  https://github.com/bitrequest/bitrequest-woocommerce
  * Description: Accept cryptocurrency payments via Bitrequest. Non-custodial, multi-coin, HD wallet (xpub) support with frontend derivation.
- * Version:     0.1.2
+ * Version:     0.1.3
  * Author:      Bitrequest
  * Author URI:  https://bitrequest.io
  * License:     GPLv2 or later
@@ -17,7 +17,7 @@
  */
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'BITREQUEST_WC_VERSION', '0.1.2' );
+define( 'BITREQUEST_WC_VERSION', '0.1.3' );
 define( 'BITREQUEST_WC_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BITREQUEST_WC_URL', plugin_dir_url( __FILE__ ) );
 
@@ -184,26 +184,21 @@ function bitrequest_handle_verify_tx() {
     }
 
     // ── Security: txhash must not already be linked to a different order ────
-    // Blocks credit-the-same-payment-to-multiple-orders attempts. Skip for the
-    // synthesized polling format since those carry a unique requestid by
-    // construction and a string match across pseudo-hashes is meaningless.
-    if ( strpos( $txhash, '|' ) === false ) {
-        // A meta lookup is the only way to detect a txhash already credited to another
-        // order. Bounded by limit=1, returns ids only, and runs once per payment.
-        // phpcs:disable WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
-        $existing = wc_get_orders( [
-            'meta_key'   => '_bitrequest_txhash',
-            'meta_value' => $txhash,
-            'limit'      => 1,
-            'exclude'    => [ $order_id ],
-            'return'     => 'ids',
-        ] );
-        // phpcs:enable WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
-        if ( ! empty( $existing ) ) {
-            $other_id = (int) $existing[0];
-            $order->add_order_note( "Bitrequest: rejected verify_tx — txhash {$txhash} already used by order #{$other_id}." );
-            wp_send_json_error( [ 'message' => 'This transaction has already been used for another order.' ] );
-        }
+    // A meta lookup is the only way to detect a txhash already credited to another
+    // order. Bounded by limit=1, returns ids only, and runs once per payment.
+    // phpcs:disable WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+    $existing = wc_get_orders( [
+        'meta_key'   => '_bitrequest_txhash',
+        'meta_value' => $txhash,
+        'limit'      => 1,
+        'exclude'    => [ $order_id ],
+        'return'     => 'ids',
+    ] );
+    // phpcs:enable WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
+    if ( ! empty( $existing ) ) {
+        $other_id = (int) $existing[0];
+        $order->add_order_note( "Bitrequest: rejected verify_tx — txhash {$txhash} already used by order #{$other_id}." );
+        wp_send_json_error( [ 'message' => 'This transaction has already been used for another order.' ] );
     }
 
     // One Lightning payment_id per order.
@@ -847,7 +842,7 @@ function bitrequest_render_order_meta_box( $post_or_order ) {
         echo '<tr style="border-bottom:1px solid #f0f0f0"><td style="padding:4px 4px 4px 0;color:#666"></td>'
            . '<td style="padding:4px 0;text-align:right;font-size:11px">';
         if ( $req_confs === 0 ) {
-            echo '<span style="color:#46b450">✓ Instant — safe to fulfill</span>';
+            echo '<span style="color:#b06800">⚠ Verify payment and amount before fulfilling</span>';
         } else {
             echo '<span style="color:#b06800">⏳ Wait for ' . esc_html( (string) $req_confs )
                . ' confirmation' . ( $req_confs === 1 ? '' : 's' ) . '</span>';

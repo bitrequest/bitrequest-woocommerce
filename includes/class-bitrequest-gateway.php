@@ -27,7 +27,7 @@ class WC_Gateway_Bitrequest extends WC_Payment_Gateway {
             'bitcoin-cash' => [ 'Bitcoin Cash',  'BCH',  1831,  [ 'blockchair.com' ],                                   true,  1  ],
             'kaspa'        => [ 'Kaspa',         'KAS',  20396, [ 'explorer.kaspa.org', 'kas.fyi' ],                    true,  10 ],
             'monero'       => [ 'Monero',        'XMR',  328,   [ 'blockchair.com', 'monero.com' ],                     false, 1  ],
-            'nano'         => [ 'Nano',          'XNO',  1567,  [ 'nanexplorer.com', 'blocklattice.io', 'spynano.org' ], false, 0  ],
+            'nano'         => [ 'Nano',          'XNO',  1567,  [ 'nanexplorer.com', 'blocklattice.io' ], false, 0  ],
             'nimiq'        => [ 'Nimiq',         'NIM',  2916,  [ 'nimiq.watch', 'nimiqscan.com' ],                     false, 10 ],
             'ethereum'     => [ 'Ethereum',      'ETH',  1027,  [ 'etherscan.io', 'blockchair.com' ],                   true,  1  ],
             'erc20-token'  => [ 'ERC-20 Token',  'TKN',  0,     [ 'etherscan.io', 'blockchair.com' ],                   true,  1  ],
@@ -66,7 +66,6 @@ class WC_Gateway_Bitrequest extends WC_Payment_Gateway {
             'litecoinspace.org'  => [ 'url' => 'https://litecoinspace.org/',  'prefix' => null,             'tx_prefix' => 'tx/'          ],
             'nanexplorer.com'    => [ 'url' => 'https://nanexplorer.com/',    'prefix' => 'nano',           'tx_prefix' => 'block/'       ],
             'blocklattice.io'    => [ 'url' => 'https://blocklattice.io/',    'prefix' => null,             'tx_prefix' => 'block/'       ],
-            'spynano.org'        => [ 'url' => 'https://spynano.org/',        'prefix' => null,             'tx_prefix' => 'hash/'        ],
             'etherscan.io'       => [ 'url' => 'https://etherscan.io/',       'prefix' => null,             'tx_prefix' => 'tx/'          ],
             'explorer.kaspa.org' => [ 'url' => 'https://explorer.kaspa.org/', 'prefix' => null,             'tx_prefix' => 'txs/'         ],
             'kas.fyi'            => [ 'url' => 'https://kas.fyi/',            'prefix' => null,             'tx_prefix' => 'transaction/' ],
@@ -140,7 +139,7 @@ class WC_Gateway_Bitrequest extends WC_Payment_Gateway {
 
         // Synthesized fallback (polling): <something>|<digits>
         if ( strpos( $txhash, '|' ) !== false ) {
-            return (bool) preg_match( '/^.+\|\d+$/', $txhash );
+            return (bool) preg_match( '/^(?!.*[0-9a-fA-F]{64})[^|]+\|\d+$/', $txhash );
         }
 
         if ( self::is_eth_family( $coin ) ) {

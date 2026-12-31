@@ -208,7 +208,6 @@
     // confirmation prompt with the address and recommended confirmation
     // count so the merchant can verify on-chain before committing.
     //
-    // Skipped for instant-final coins (Lightning, Nano, Dash with InstantSend)
     // where recommended_confirmations is 0 — the dialog adds friction without
     // safety value.
     //
@@ -225,8 +224,6 @@
     $(function () {
         var br = window.BR_ORDER && BR_ORDER.bitrequest;
         if ( ! br ) return;                               // not a Bitrequest order
-        if ( ! br.recommended_confirmations ) return;     // instant-final coin
-
         // Tracks whether the merchant has confirmed verification for this
         // order. Initialized from the server-side meta flag and flipped
         // true when they click OK in the gate dialog (a parallel AJAX call
@@ -262,12 +259,15 @@
             var addrLine  = br.address
                 ? "  • Sent to address: " + br.address + "\n"
                 : "";
+            var confLine  = n
+                ? "  • Confirmed with at least " + n + " confirmation" + ( n === 1 ? "" : "s" ) + "\n"
+                : "";
             var msg = "Before marking this order as " + label + ":\n\n"
-                    + "Please verify on the blockchain that the payment was:\n"
+                    + "Please verify in your wallet or on the blockchain that the payment was:\n"
                     + addrLine
-                    + "  • Confirmed with at least " + n + " confirmation"
-                    + ( n === 1 ? "" : "s" ) + "\n\n"
-                    + "Click OK to confirm you have verified the transaction.\n"
+                    + "  • Received for the full order amount\n"
+                    + confLine
+                    + "\nClick OK to confirm you have verified the transaction.\n"
                     + "Click Cancel to keep the current status.";
 
             if ( ! window.confirm( msg ) ) {
